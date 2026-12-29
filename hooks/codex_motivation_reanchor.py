@@ -132,6 +132,19 @@ def _compact_text(text: str, limit: int) -> str:
     return cleaned
 
 
+def _safe_int(val: Any, default: int = 0) -> int:
+    if isinstance(val, bool):
+        return default
+    if isinstance(val, int):
+        return val
+    if isinstance(val, str):
+        try:
+            return int(val)
+        except ValueError:
+            return default
+    return default
+
+
 def _find_workspaces(payload: dict[str, Any]) -> list[Path]:
     roots: list[Path] = []
     seen: set[str] = set()
@@ -139,26 +152,33 @@ def _find_workspaces(payload: dict[str, Any]) -> list[Path]:
     def add(p: Path) -> None:
         try:
             resolved = str(p.resolve())
-        except OSError:
+            if resolved not in seen and p.is_dir():
+                seen.add(resolved)
+                roots.append(Path(resolved))
+        except (OSError, ValueError):
             return
-        if resolved not in seen and p.is_dir():
-            seen.add(resolved)
-            roots.append(Path(resolved))
 
     for key in ("workspace_roots", "workspaceRoots", "workspacePaths"):
         raw_list = payload.get(key)
         if isinstance(raw_list, list):
             for item in raw_list:
-                if isinstance(item, str) and item and os.path.isabs(item):
+                if isinstance(item, str) and item and "\x00" not in item and os.path.isabs(item):
                     add(Path(item))
 
     cwd = payload.get("cwd") or os.getcwd()
-    if isinstance(cwd, str) and cwd and os.path.isabs(cwd):
+    if isinstance(cwd, str) and cwd and "\x00" not in cwd and os.path.isabs(cwd):
         cur = Path(cwd)
-        if cur.is_dir():
+        try:
+            is_cur_dir = cur.is_dir()
+        except (OSError, ValueError):
+            is_cur_dir = False
+        if is_cur_dir:
             for depth in range(6):
-                if (cur / ".agent-state").is_dir() or (cur / ".git").exists():
-                    add(cur)
+                try:
+                    if (cur / ".agent-state").is_dir() or (cur / ".git").exists():
+                        add(cur)
+                        break
+                except (OSError, ValueError):
                     break
                 if depth == 0:
                     add(cur)
@@ -223,12 +243,16 @@ def _read_workspace_motivations(workspace: Path) -> list[str]:
 def _read_session_anchor(sid: str) -> str:
     candidates: list[Path] = []
     env_path = os.environ.get("CODEX_MOTIVATION_ANCHOR")
-    if env_path and os.path.isabs(env_path):
+    if env_path and "\x00" not in env_path and os.path.isabs(env_path):
         candidates.append(Path(env_path))
     candidates.append(_state_dir() / f"anchor_{sid}.md")
 
     for anchor_file in candidates:
-        if anchor_file.is_file() and not anchor_file.is_symlink():
+        try:
+            is_reg = anchor_file.is_file() and not anchor_file.is_symlink()
+        except (OSError, ValueError):
+            continue
+        if is_reg:
             try:
                 raw = anchor_file.read_text(encoding="utf-8").strip()
             except (OSError, UnicodeError):
@@ -321,8 +345,8 @@ def handle_event(payload: dict[str, Any]) -> dict[str, Any]:
     tpath = _tracker_path(sid, repo_key)
     with _file_lock(tpath):
         state = _load_state(tpath)
-        turn_count = int(state.get("turn_count", 0))
-        last_injected_turn = int(state.get("last_injected_turn", -1))
+        turn_count = _safe_int(state.get("turn_count"), 0)
+        last_injected_turn = _safe_int(state.get("last_injected_turn"), -1)
         pending_compaction = bool(state.get("pending_compaction", False))
         last_anchor_hash = str(state.get("last_anchor_hash", ""))
         last_project_hash = str(state.get("last_project_hash", ""))

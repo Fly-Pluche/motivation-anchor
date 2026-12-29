@@ -62,19 +62,40 @@ def safe_cid(payload: dict) -> str | None:
     return None
 
 
+def _safe_int(val: object, default: int = 0) -> int:
+    if isinstance(val, bool):
+        return default
+    if isinstance(val, int):
+        return val
+    if isinstance(val, str):
+        try:
+            return int(val)
+        except ValueError:
+            return default
+    return default
+
+
 def artifact_dir(payload: dict) -> Path | None:
     value = payload.get("artifactDirectoryPath")
-    if isinstance(value, str) and os.path.isabs(value):
+    if isinstance(value, str) and "\x00" not in value and os.path.isabs(value):
         path = Path(value)
-        if not path.is_symlink():
-            return path
+        try:
+            if not path.is_symlink() and not (path / "scratch").is_symlink():
+                return path
+        except (OSError, ValueError):
+            return None
     return None
 
 
 def state_file_path(payload: dict, cid: str) -> Path:
     art = artifact_dir(payload)
-    if art is not None and art.is_dir():
-        return art / "scratch" / ".motivation_reanchor_state.json"
+    try:
+        if art is not None and art.is_dir():
+            scratch = art / "scratch"
+            if not scratch.is_symlink():
+                return scratch / ".motivation_reanchor_state.json"
+    except (OSError, ValueError):
+        pass
     return Path(tempfile.gettempdir()) / f"agy_motivation_reanchor_{os.getuid()}_{cid}.json"
 
 
@@ -86,29 +107,33 @@ def candidate_workspaces(payload: dict) -> list[Path]:
     def add_root(candidate: Path) -> None:
         try:
             resolved = str(candidate.resolve())
-        except OSError:
+            if resolved not in seen and candidate.is_dir():
+                seen.add(resolved)
+                roots.append(Path(resolved))
+        except (OSError, ValueError):
             return
-        if resolved not in seen and candidate.is_dir():
-            seen.add(resolved)
-            roots.append(Path(resolved))
 
     ws_list = payload.get("workspacePaths")
     if isinstance(ws_list, list):
         for raw in ws_list:
-            if isinstance(raw, str) and raw and os.path.isabs(raw):
+            if isinstance(raw, str) and raw and "\x00" not in raw and os.path.isabs(raw):
                 add_root(Path(raw))
 
     cwd = payload.get("cwd")
-    if isinstance(cwd, str) and cwd and os.path.isabs(cwd):
+    if isinstance(cwd, str) and cwd and "\x00" not in cwd and os.path.isabs(cwd):
         cur = Path(cwd)
-        if cur.is_dir():
+        try:
+            is_cur_dir = cur.is_dir()
+        except (OSError, ValueError):
+            is_cur_dir = False
+        if is_cur_dir:
             # Walk up to repo root (.git) or .agent-state, capped at 6 levels.
             for depth in range(6):
-                if (cur / ".agent-state").is_dir():
-                    add_root(cur)
-                    break
-                if (cur / ".git").exists():
-                    add_root(cur)
+                try:
+                    if (cur / ".agent-state").is_dir() or (cur / ".git").exists():
+                        add_root(cur)
+                        break
+                except (OSError, ValueError):
                     break
                 if depth == 0:
                     add_root(cur)
@@ -209,12 +234,14 @@ def scan_transcript_checkpoints(
     transcript_raw: object, prev_offset: int, prev_checkpoint_step: int
 ) -> tuple[int, int]:
     """Incrementally scan `transcript.jsonl` for newly appended `CHECKPOINT` compaction steps."""
-    if not isinstance(transcript_raw, str) or not os.path.isabs(transcript_raw):
+    if not isinstance(transcript_raw, str) or "\x00" in transcript_raw or not os.path.isabs(transcript_raw):
         return prev_offset, prev_checkpoint_step
     path = Path(transcript_raw)
     try:
+        if path.is_symlink():
+            return prev_offset, prev_checkpoint_step
         st = path.stat()
-    except OSError:
+    except (OSError, ValueError):
         return prev_offset, prev_checkpoint_step
     size = st.st_size
     if size <= 0:
@@ -240,7 +267,7 @@ def scan_transcript_checkpoints(
                 stream.readline()
             chunk = stream.read()
             new_offset = stream.tell()
-    except OSError:
+    except (OSError, ValueError):
         return prev_offset, prev_checkpoint_step
 
     if CHECKPOINT_NEEDLE in chunk:
@@ -253,7 +280,7 @@ def scan_transcript_checkpoints(
                 continue
             if isinstance(rec, dict) and rec.get("type") == "CHECKPOINT":
                 step_val = rec.get("step_index")
-                if isinstance(step_val, int) and step_val > latest_step:
+                if isinstance(step_val, int) and not isinstance(step_val, bool) and step_val > latest_step:
                     latest_step = step_val
     return new_offset, latest_step
 
@@ -291,8 +318,8 @@ def process_pre_invocation(payload: dict) -> dict:
         return EMPTY_INVOCATION
 
     cid = safe_cid(payload) or "default"
-    step_idx = int(payload.get("initialNumSteps") or 0)
-    inv_num = int(payload.get("invocationNum") or 0)
+    step_idx = _safe_int(payload.get("initialNumSteps"), 0)
+    inv_num = _safe_int(payload.get("invocationNum"), 0)
     raw_input = payload.get("lastUserInput")
     user_text = raw_input.strip() if isinstance(raw_input, str) else ""
     in_hash = hashlib.sha1(user_text.encode("utf-8")).hexdigest()[:16] if user_text else ""
@@ -315,10 +342,10 @@ def process_pre_invocation(payload: dict) -> dict:
             state = {}
 
         initialized = bool(state.get("initialized"))
-        prev_offset = int(state.get("transcript_offset", -1))
-        prev_cp_step = int(state.get("last_seen_checkpoint", -1))
-        last_reanchored_cp = int(state.get("last_reanchored_checkpoint", -1))
-        last_injected_step = int(state.get("last_injected_step", -1))
+        prev_offset = _safe_int(state.get("transcript_offset"), -1)
+        prev_cp_step = _safe_int(state.get("last_seen_checkpoint"), -1)
+        last_reanchored_cp = _safe_int(state.get("last_reanchored_checkpoint"), -1)
+        last_injected_step = _safe_int(state.get("last_injected_step"), -1)
         last_anchor_hash = str(state.get("last_anchor_hash", ""))
         last_project_hash = str(state.get("last_project_hash", ""))
         last_critique_hash = str(state.get("last_critique_hash", ""))
