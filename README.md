@@ -104,7 +104,6 @@ Motivation Anchor is part of the **Fly-Pluche Agentic Coding Toolkit** — a sui
 | Tool | Role in Matrix | One-Line Value Proposition | Repo |
 | :--- | :--- | :--- | :--- |
 | **[TokXray](https://github.com/Fly-Pluche/TokXray)** | Token & Cache Diagnostics | X-ray where tokens, cache hits, idle MCP schemas, and subagent loops burn quota | `Fly-Pluche/TokXray` |
-| **[AgentInbox](https://github.com/Fly-Pluche/AgentInbox)** | Cross-Agent Session Triage | Unified macOS menu bar + TUI inbox showing which Claude/Codex/Antigravity session needs approval or failed | `Fly-Pluche/AgentInbox` |
 | **[LabTree](https://github.com/Fly-Pluche/LabTree)** | Research Memory & Branch Tree | Zero-dependency experiment branch tree, counterfactual beliefs, and multi-session handoff cockpit | `Fly-Pluche/LabTree` |
 | **[motivation-anchor](https://github.com/Fly-Pluche/motivation-anchor)** | Goal-Drift & Compaction Guardrail | Deterministic L1/L2/L3 intent pins surviving context compaction without deleting core hooks | `Fly-Pluche/motivation-anchor` |
 | **[agent-bubbles](https://github.com/Fly-Pluche/agent-bubbles)** | AI Chat UI & Harness Focus HUD | Zero-dependency glassmorphism skins, interactive composer toys, and distraction-free Harness Focus HUD | `Fly-Pluche/agent-bubbles` |

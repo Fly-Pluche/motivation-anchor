@@ -106,7 +106,6 @@ Motivation Anchor 是 **Fly-Pluche Agentic Coding Toolkit** 的一员——一�
 | 工具 | 矩阵定位 | 核心价值 | 仓库 |
 | :--- | :--- | :--- | :--- |
 | **[TokXray](https://github.com/Fly-Pluche/TokXray)** | Token 与缓存诊断 | 透视 Token 浪费、缓存雪崩、闲置 MCP 税与子代理烧钱根因 | `Fly-Pluche/TokXray` |
-| **[AgentInbox](https://github.com/Fly-Pluche/AgentInbox)** | 跨端会话收件箱 | 跨端会话收件箱，一眼看清哪个 Agent 正在等你拍板或报错 | `Fly-Pluche/AgentInbox` |
 | **[LabTree](https://github.com/Fly-Pluche/LabTree)** | 科研记忆与实验分支树 | 零依赖科研记忆与可视化实验分支树作战台 | `Fly-Pluche/LabTree` |
 | **[motivation-anchor](https://github.com/Fly-Pluche/motivation-anchor)** | 目标防漂移与压缩护栏 | 跨压缩防"削足适履"的三层初心锚点护栏 | `Fly-Pluche/motivation-anchor` |
 | **[agent-bubbles](https://github.com/Fly-Pluche/agent-bubbles)** | 对话气泡皮肤与专注 HUD | 零依赖 AI 对话气泡换肤引擎与极简专注 HUD | `Fly-Pluche/agent-bubbles` |
